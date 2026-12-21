@@ -1,0 +1,187 @@
+local warnings = {}
+local function warn(message) table.insert(warnings,message) end
+local function signal()
+    local events = {}
+    return {
+        Connect=function(_,fn)
+            events[fn] = true
+            return {Disconnect=function() events[fn] = nil end}
+        end,
+        fire=function(...)
+            for fn in pairs(events) do fn(...) end
+        end,
+        count=function()
+            local count=0
+            for _ in pairs(events) do count=count+1 end
+            return count
+        end,
+    }
+end
+local Enum = setmetatable({}, {__index=function(t,k)
+    local group = setmetatable({},{__index=function(_,name) return k.."."..name end})
+    rawset(t,k,group)
+    return group
+end})
+local Color3={fromRGB=function(r,g,b) return {r=r,g=g,b=b,kind="Color3"} end}
+local UDim={new=function(s,o) return {Scale=s,Offset=o,kind="UDim"} end}
+local Vector2={new=function(x,y) return {X=x,Y=y,kind="Vector2"} end}
+local UDim2={new=function(a,b,c,d) return {X=UDim.new(a,b),Y=UDim.new(c,d),kind="UDim2"} end}
+local TweenInfo={new=function(...) return {...} end}
+local function typeof(x) return type(x)=="table" and x.kind or type(x) end
+local Instance={}
+local methods={}
+function methods:GetChildren() return table.clone(self.children) end
+function methods:FindFirstChildOfClass(class)
+    for _,item in ipairs(self.children) do if item.ClassName == class then return item end end
+end
+function methods:WaitForChild(name)
+    for _,item in ipairs(self.children) do if item.Name == name then return item end end
+    error("Missing "..name)
+end
+function methods:Destroy()
+    self.Parent = nil
+    self.destroyed = true
+end
+function Instance.new(class)
+    local object = {
+        ClassName=class,children={},Name=class,Visible=true,BackgroundColor3=Color3.fromRGB(255,255,255),
+        Active=false,AutoButtonColor=true,BackgroundTransparency=0,TextSize=14,Rotation=0,
+        TextWrapped=true,TextColor3=Color3.fromRGB(0,0,0),TextXAlignment="center",Font="default",
+        Size=UDim2.new(0,100,0,100),Position=UDim2.new(0,0,0,0),Scale=1,Color="default",
+        PaddingLeft=UDim.new(0,0),PaddingRight=UDim.new(0,0),PaddingTop=UDim.new(0,0),PaddingBottom=UDim.new(0,0),
+        Padding=UDim.new(0,0),CellPadding=UDim2.new(0,5,0,5),CornerRadius=UDim.new(0,8),
+        MinSize=Vector2.new(0,0),MaxSize=Vector2.new(100000,100000),FillDirection=Enum.FillDirection.Vertical,
+        FillDirectionMaxCells=0,ApplyStrokeMode="default",Thickness=1,LayoutOrder=0,AspectRatio=1,
+    }
+    for _,name in ipairs({"ChildAdded","ChildRemoved","MouseEnter","MouseLeave","MouseButton1Down","MouseButton1Up","Activated"}) do
+        object[name]=signal()
+    end
+    return setmetatable(object,{
+        __index=function(t,k)
+            if k=="Parent" then return rawget(t,"parent") end
+            return methods[k]
+        end,
+        __newindex=function(t,k,v)
+            if k~="Parent" then rawset(t,k,v) return end
+            local old=t.Parent
+            if old==v then return end
+            rawset(t,"parent",v)
+            if old then table.remove(old.children,table.find(old.children,t)) old.ChildRemoved.fire(t) end
+            if v then table.insert(v.children,t) v.ChildAdded.fire(t) end
+        end,
+    })
+end
+local played,cancelled=0,0
+local tweenService={Create=function(_,obj,info,goals)
+    return {Play=function()
+        played=played+1
+        for key,val in pairs(goals) do obj[key]=val end
+    end,Cancel=function() cancelled=cancelled+1 end}
+end}
+local player = Instance.new("Player")
+local playerGui = Instance.new("PlayerGui")
+playerGui.Parent=player
+local storage=Instance.new("ReplicatedStorage")
+local module=Instance.new("ModuleScript")
+module.Name="Twill"
+module.Parent=storage
+local services={Players={LocalPlayer=player},TweenService=tweenService,ReplicatedStorage=storage}
+local game={GetService=function(_,name) return assert(services[name]) end}
+local Twill=includeModule()
+local function require(obj) assert(obj==module) return Twill end
+local accent=Color3.fromRGB(12,30,45)
+local ui=Twill.new({["color-primary"]=accent,spacing=5})
+local root=Instance.new("ScreenGui")
+local frame=Instance.new("Frame")
+local old=frame.BackgroundColor3
+local color=ui:getTokens()
+assert(color["color-rose-500"].r==255)
+assert(color["color-slate-50"].g==250)
+assert(color["color-primary"]==accent and color.spacing==5)
+local remove=ui:addTags(frame,"w-1/2 h-6.5 bg-primary rounded-lg p-2 px-4 pl-px border border-blue-500 min-w-sm max-h-80 inset-1 top-2 flex-col gap-3 hover:bg-white active:bg-black disabled:opacity-50 transition-200 ease-out")
+frame.Parent=root
+assert(frame.BackgroundColor3==old)
+local unmount=ui:mount(root)
+assert(frame.Size.X.Scale==.5 and frame.Size.Y.Offset==32.5)
+assert(frame.Position.X.Offset==5 and frame.Position.Y.Offset==10)
+assert(frame.Active and frame.BackgroundColor3==accent)
+local function child(class) return assert(frame:FindFirstChildOfClass(class),class) end
+assert(child("UIStroke").ApplyStrokeMode==Enum.ApplyStrokeMode.Border)
+assert(child("UIStroke").Color==color["color-blue-500"])
+assert(child("UISizeConstraint").MinSize.X==384 and child("UISizeConstraint").MaxSize.Y==400)
+assert(child("UICorner").CornerRadius.Offset==8)
+assert(child("UIListLayout").Padding.Offset==15)
+local pad=child("UIPadding")
+assert(pad.PaddingLeft.Offset==1 and pad.PaddingRight.Offset==20 and pad.PaddingTop.Offset==10)
+frame.MouseEnter.fire()
+assert(frame.BackgroundColor3==color["color-white"])
+frame.MouseButton1Down.fire()
+assert(frame.BackgroundColor3==color["color-black"])
+frame.MouseButton1Up.fire()
+frame.MouseLeave.fire()
+assert(frame.BackgroundColor3==accent and played==4 and cancelled==3)
+ui:setDisabled(frame,true)
+frame.MouseEnter.fire()
+assert(frame.BackgroundTransparency==.5 and frame.BackgroundColor3==accent)
+ui:setDisabled(frame,false)
+assert(frame.BackgroundTransparency==0)
+local strong=ui:addTags(frame,"bg-white! h-full")
+frame.MouseEnter.fire()
+assert(frame.BackgroundColor3==color["color-white"] and frame.Size.Y.Scale==1)
+strong()
+frame.MouseLeave.fire()
+assert(frame.Size.Y.Offset==32.5)
+local undo=ui:addTags(frame,"*:text-lg **:text-primary")
+local label=Instance.new("TextLabel")
+label.Parent=frame
+local nested=Instance.new("TextLabel")
+nested.Parent=label
+assert(label.TextSize==18 and nested.TextSize==14 and nested.TextColor3==accent)
+undo()
+assert(label.TextSize==14 and nested.TextColor3~=accent)
+label.Parent=nil
+assert(label.ChildAdded.count()==0 and nested.ChildRemoved.count()==0)
+unmount()
+assert(frame.Active==false and frame.BackgroundColor3==old and pad.destroyed)
+assert(frame.Size.X.Offset==100 and frame.MouseEnter.count()==0)
+local existing=Instance.new("UICorner")
+existing.CornerRadius=UDim.new(0,27)
+existing.Parent=frame
+ui:mount(root)
+assert(existing.CornerRadius.Offset==8)
+remove()
+remove()
+assert(not existing.destroyed and existing.CornerRadius.Offset==27 and #frame.children==1)
+local grid=ui:addTags(frame,"grid-cols-3 gap-x-2 gap-y-3 size-full")
+local gridLayout=child("UIGridLayout")
+assert(gridLayout.FillDirectionMaxCells==3 and gridLayout.FillDirection==Enum.FillDirection.Horizontal)
+assert(gridLayout.CellPadding.X.Offset==10 and gridLayout.CellPadding.Y.Offset==15)
+grid()
+assert(gridLayout.destroyed)
+local text=ui:addTags(label,"font-mono text-sm text-nowrap text-left text-primary")
+label.Parent=frame
+assert(label.Font==Enum.Font.Mono and label.TextWrapped==false and label.TextXAlignment==Enum.TextXAlignment.Left)
+assert(label.TextSize==14 and label.TextColor3==accent)
+label.Parent=nil
+assert(label.TextWrapped and label.Font=="default")
+text()
+ui:addTags(frame,"hidden")
+assert(not frame.Visible)
+ui:destroy()
+ui:destroy()
+assert(frame.Visible and root.ChildAdded.count()==0 and frame.ChildRemoved.count()==0)
+assert(not pcall(function() ui:mount(root) end))
+assert(#warnings==0,table.concat(warnings,","))
+includeDemo()
+local panel=playerGui:WaitForChild("TwillDemo"):WaitForChild("Outfit")
+local row=panel:WaitForChild("Palette")
+local action=panel:WaitForChild("Apply")
+local red=row:WaitForChild("rose")
+assert(red.Size.X.Offset==44 and red.AutoButtonColor==false and action.Text=="Apply color")
+red.Activated.fire()
+assert(red:FindFirstChildOfClass("UIStroke") and not row:WaitForChild("violet"):FindFirstChildOfClass("UIStroke"))
+assert(panel:WaitForChild("Sample").Text=="bg-rose-700 rounded-xl")
+action.Activated.fire()
+assert(action.Text=="Applied" and panel.BackgroundColor3==color["color-rose-100"])
+assert(#warnings==0,table.concat(warnings,","))
+print("Twill module lifecycle, styles, events, packaged demo and interactions passed")

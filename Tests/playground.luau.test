@@ -1,0 +1,90 @@
+function methods:GetPropertyChangedSignal(property)
+    self.changes = self.changes or {}
+    self.changes[property] = self.changes[property] or signal()
+    return self.changes[property]
+end
+local create = Instance.new
+function Instance.new(class)
+    local object = create(class)
+    if class == "ScreenGui" then object.AbsoluteSize = Vector2.new(1280,720) end
+    if class == "TextBox" then
+        object.Focused = signal()
+        object.FocusLost = signal()
+        local meta = getmetatable(object)
+        local get,set = meta.__index,meta.__newindex
+        meta.__index = function(t,k)
+            if k == "Text" then return rawget(t,"text") end
+            return get(t,k)
+        end
+        meta.__newindex = function(t,k,v)
+            if k ~= "Text" then set(t,k,v) return end
+            if t.Text ~= v then
+                rawset(t,"text",v)
+                t:GetPropertyChangedSignal("Text").fire()
+            end
+        end
+    end
+    return object
+end
+includePlayground()
+local gui = playerGui:WaitForChild("TwillPlayground")
+local board = gui:WaitForChild("Backdrop"):WaitForChild("Playground")
+local stage = board:WaitForChild("Preview")
+local box = stage:WaitForChild("Box")
+local editor = board:WaitForChild("Editor")
+local input = editor:WaitForChild("Input")
+local status = board:WaitForChild("Feedback")
+local reset = board:WaitForChild("Reset")
+local original = input.Text
+assert(input.MultiLine and not input.ClearTextOnFocus and input:GetPropertyChangedSignal("Text").count()==1)
+assert(stage.ClipsDescendants and editor.ClipsDescendants and editor.ZIndex>1)
+assert(box.BackgroundColor3==color["color-violet-600"] and box.Size.X.Offset==176)
+input.Focused.fire()
+assert(editor:FindFirstChildOfClass("UIStroke").Color==color["color-violet-400"])
+input.Text = "w-1/2 h-18.5 bg-sky-500\ntext-white rounded-lg hover:bg-sky-800"
+assert(box.Size.X.Scale==0.5 and box.Size.Y.Offset==74 and box.BackgroundColor3==color["color-sky-500"])
+assert(box:FindFirstChildOfClass("UICorner").CornerRadius.Offset==8)
+box.MouseEnter.fire()
+assert(box.BackgroundColor3==color["color-sky-800"])
+box.MouseLeave.fire()
+input.Text = "bg-green-500 rounded-foo w- h-20"
+assert(status.Text:find("Skipped rounded%-foo and 1 more"))
+assert(box.BackgroundColor3==color["color-green-500"] and box.Size.Y.Offset==80)
+assert(not box:FindFirstChildOfClass("UICorner") and box.MouseEnter.count()==0)
+input.Text = "w-999999 scale-1000 w-1/0 z-100 top-0 hidden bg-rose-400"
+assert(status.Text:find("and 5 more") and box.Visible and box.Size.X.Offset==144)
+assert(box.BackgroundColor3==color["color-rose-400"] and not box:FindFirstChildOfClass("UIScale"))
+input.Text = "border-4 border-orange-500 size-full text-opacity-40 active:rotate-6"
+assert(box:FindFirstChildOfClass("UIStroke").Thickness==4 and box.TextTransparency==0.4)
+assert(box.Size.X.Scale==1 and box.Size.Y.Scale==1)
+input.Text = ""
+assert(#box.children==0 and box.Size.X.Offset==144 and box.BackgroundColor3==color["color-white"])
+assert(status.Text:find("preset"))
+input.FocusLost.fire()
+assert(editor:FindFirstChildOfClass("UIStroke").Color==color["color-zinc-700"])
+for i = 1,12 do
+    board:WaitForChild("Pill").Activated.fire()
+    assert(box.BackgroundColor3==color["color-emerald-300"] and box:FindFirstChildOfClass("UICorner").CornerRadius.Offset==10000)
+    board:WaitForChild("Outline").Activated.fire()
+    assert(box.Font==Enum.Font.Mono and box:FindFirstChildOfClass("UIStroke").Thickness==2)
+    board:WaitForChild("Tilt").Activated.fire()
+    assert(box.Rotation==12 and not box:FindFirstChildOfClass("UIStroke"))
+    box.MouseEnter.fire()
+    assert(box.Rotation==0)
+    box.MouseLeave.fire()
+    reset.Activated.fire()
+    assert(input.Text==original and box.Rotation==0 and box.MouseEnter.count()==1)
+    assert(box.BackgroundColor3==color["color-violet-600"] and #box.children==2)
+end
+box.MouseButton1Down.fire()
+assert(box:FindFirstChildOfClass("UIScale").Scale==0.9)
+box.MouseButton1Up.fire()
+assert(box:FindFirstChildOfClass("UIScale").Scale==1)
+for _,size in ipairs({Vector2.new(390,844),Vector2.new(800,430),Vector2.new(1920,1080)}) do
+    gui.AbsoluteSize=size
+    gui:GetPropertyChangedSignal("AbsoluteSize").fire()
+    local scale = board:FindFirstChildOfClass("UIScale").Scale
+    assert(scale>0 and board.Size.X.Offset*scale < size.X and board.Size.Y.Offset*scale < size.Y)
+end
+assert(#warnings==0,table.concat(warnings,","))
+print("Playground live typing, invalid input, presets, states, reset and scaling passed")
