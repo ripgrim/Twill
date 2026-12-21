@@ -1,4 +1,4 @@
-import { zstdCompressSync, zstdDecompressSync } from "node:zlib"
+import { zstdDecompressSync } from "node:zlib"
 import assert from "node:assert/strict"
 const magic=Buffer.from("VRTX\n")
 export function decode(blob) {
@@ -32,7 +32,7 @@ export function decode(blob) {
   assert.equal(pos,buf.length)
   return rows
 }
-export function encode(rows) {
+export function encodePayload(rows) {
   const blocks=[],index=new Map()
   function num(n){assert(Number.isSafeInteger(n)&&n>=0);const b=[];while(n>=128){b.push(128+n%128);n=Math.floor(n/128)}b.push(n);blocks.push(Buffer.from(b))}
   const signed=n=>num(n<0?-n*2-1:n*2)
@@ -64,5 +64,5 @@ export function encode(rows) {
   const body=Buffer.concat(blocks)
   blocks.length=0
   num(index.size);for(const name of index.keys())str(name)
-  return Buffer.concat([magic,zstdCompressSync(Buffer.concat([...blocks,body]))])
+  return Buffer.concat([...blocks,body])
 }

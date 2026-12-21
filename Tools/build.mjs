@@ -1,14 +1,32 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { execFileSync } from "node:child_process"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { zstdCompressSync } from "node:zlib"
 import assert from "node:assert/strict"
-import { encode,decode } from "./vrtx.mjs"
+import { encodePayload,decode } from "./vrtx.mjs"
 
 mkdirSync("dist",{recursive:true})
 const rows = []
 function add(type,parent=-1,props={}) {
     return rows.push({type,parent,props,attrs:{}})-1
 }
+function compress(raw) {
+    const cli = process.env.VRTX_CLI
+    if (!cli) return Buffer.concat([Buffer.from("VRTX\x0a"),zstdCompressSync(raw)])
+    const dir = mkdtempSync(join(tmpdir(),"twill-"))
+    try {
+        const input = join(dir,"place.raw")
+        const output = join(dir,"place.vrtx")
+        writeFileSync(input,raw)
+        execFileSync(cli,["compress",input,"10",output],{stdio:"inherit"})
+        return readFileSync(output)
+    } finally {
+        rmSync(dir,{recursive:true,force:true})
+    }
+}
 function pack(name) {
-    const bytes=encode(rows)
+    const bytes=compress(encodePayload(rows))
     assert.deepEqual(decode(bytes),rows)
     writeFileSync("dist/"+name,bytes)
     console.log(name,bytes.length,"bytes")

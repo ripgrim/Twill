@@ -22,8 +22,17 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: Tools/vrtx/go.mod
+          cache-dependency-path: Tools/vrtx/go.sum
+      - name: Compile the format 10 packager
+        working-directory: Tools/vrtx
+        run: go build -mod=readonly -trimpath -o "$RUNNER_TEMP/vrtx" .
       - run: npm ci --ignore-scripts
       - name: Build Vortex files and test packaged Luau
+        env:
+          VRTX_CLI: ${{ runner.temp }}/vrtx
         run: npm test
       - name: Generate checksums
         working-directory: dist
